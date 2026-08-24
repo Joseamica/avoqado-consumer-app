@@ -717,6 +717,29 @@ export default function VenueDetailScreen() {
         await runAfterHoldRelease(recoverConflict)
         return
       }
+      // 🔴 El negocio pide aprobar cada cuenta nueva. Esto NO es una falla nuestra: el
+      // sistema hizo exactamente lo que el lugar configuró, y la persona no hizo nada mal.
+      // Sin este caso caía al genérico de abajo y salía "No pudimos crear la reserva", que
+      // se lee como servidor caído y la deja reintentando contra una pared, sin enterarse
+      // de que le van a avisar. El apartado se libera: quien todavía no puede reservar no
+      // debe retener un cupo que otra persona sí ocuparía.
+      if (apiError.code === 'CUSTOMER_APPROVAL_PENDING' || apiError.code === 'CUSTOMER_APPROVAL_REJECTED') {
+        const rechazada = apiError.code === 'CUSTOMER_APPROVAL_REJECTED'
+        const delServidor = error instanceof Error && error.message && !error.message.startsWith('HTTP')
+          ? error.message
+          : null
+        // El aviso va SIEMPRE, aunque liberar el apartado falle: el mensaje es lo que la
+        // persona necesita, y `runAfterHoldRelease` se lo tragaría si la liberación no sale.
+        void releaseCurrentAppointmentHold()
+        Alert.alert(
+          rechazada ? 'Tu cuenta no fue habilitada' : 'Tu cuenta está en revisión',
+          delServidor ??
+            (rechazada
+              ? 'Este lugar no habilitó tu cuenta para reservar en línea. Contáctalos directamente para agendar.'
+              : 'Este lugar revisa cada cuenta nueva antes de habilitar las reservas en línea. Te avisamos en cuanto la revisen.'),
+        )
+        return
+      }
       const message = error instanceof Error ? error.message : 'Intenta de nuevo.'
       const userMessage = message.includes('validación') || message.includes('requeridos')
         ? 'Completa los datos requeridos.'

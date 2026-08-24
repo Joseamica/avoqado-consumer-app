@@ -176,6 +176,10 @@ export default function VenueDetailScreen() {
   const requiresEmail = venueQuery.data?.publicBooking.requireEmail ?? false
   // Defaults to true so older payloads (no flag) keep working.
   const bookingEnabled = venueQuery.data?.publicBooking.enabled ?? true
+  // El lugar aprueba a mano cada cuenta nueva. Se avisa ANTES de reservar: el primer
+  // intento registra la solicitud y devuelve 403, así que sin este aviso la persona
+  // llena todo y se topa con un "tu cuenta está en revisión" que no venía venir.
+  const requiresApproval = venueQuery.data?.publicBooking.requireCustomerApproval ?? false
   // How far ahead the venue allows booking. Drives the date rail cap so the
   // customer can reach every bookable day (was hardcoded to 14).
   const maxAdvanceDays = venueQuery.data?.scheduling?.maxAdvanceDays ?? 14
@@ -1128,6 +1132,11 @@ export default function VenueDetailScreen() {
               ? `${selectedCredit.packName}`
               : `${seats} ${seats === 1 ? 'persona' : 'personas'}`}
           </Text>
+          {requiresApproval ? (
+            <Text style={styles.footerApprovalNote}>
+              Este lugar revisa cada cuenta nueva. Al reservar, tu solicitud queda en revisión y te avisamos.
+            </Text>
+          ) : null}
         </View>
         <Pressable
           accessibilityRole="button"
@@ -1707,6 +1716,11 @@ const styles = StyleSheet.create({
     ...type.bodySmall,
     color: colors.muted,
     marginTop: 2,
+  },
+  footerApprovalNote: {
+    ...type.bodySmall,
+    color: colors.accent,
+    marginTop: 4,
   },
   footerCta: {
     minHeight: 56,

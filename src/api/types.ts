@@ -86,6 +86,9 @@ export type VenueDetail = VenueSummary & {
     enabled: boolean
     requirePhone: boolean
     requireEmail: boolean
+    /** El lugar aprueba a mano cada cuenta nueva antes de habilitarle reservas en línea.
+     *  Opcional para que payloads viejos o cacheados sigan tipando. */
+    requireCustomerApproval?: boolean
   }
   operatingHours?: unknown
   /** Scheduling window the venue configured. Optional so older/cached payloads

@@ -71,7 +71,22 @@ function AuthGate() {
 }
 
 export default function RootLayout() {
-  const queryClient = useMemo(() => new QueryClient(), [])
+  // 🔴 Defaults anti-estampida (incidente del server 2026-09-01): el QueryClient pelón
+  // reintenta 3 veces con backoff y refresca todo al volver a la app — miles de celulares
+  // de clientes haciendo eso a la vez AMPLIFICAN una caída del server en vez de dejarla
+  // respirar. Misma configuración deliberada que avoqado-superadmin y el dashboard.
+  const queryClient = useMemo(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            staleTime: 30_000,
+            retry: 1,
+          },
+        },
+      }),
+    [],
+  )
 
   return (
     <SafeAreaProvider>

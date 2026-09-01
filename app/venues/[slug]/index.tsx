@@ -555,26 +555,41 @@ export default function VenueDetailScreen() {
       if ((result.type === 'success' || result.type === 'dismiss') && token) {
         const sessionId = getSessionIdFromReturnUrl((result as any).url)
         if (sessionId) {
-          await finalizeCreditPackCheckout(token, sessionId)
+          // El webhook de Stripe finaliza del lado del servidor (idempotente): si esta
+          // llamada falla por red, el pago NO falló — seguimos al sondeo en vez de
+          // dejar que onError grite "No pudimos iniciar el pago" tras un cobro real.
+          try {
+            await finalizeCreditPackCheckout(token, sessionId)
+          } catch {
+            // El sondeo de abajo y el webhook resuelven; no salimos.
+          }
         }
+        // 🔴 P2 auditoría Codex (2026-09-01): un GET fallido a media verificación NO
+        // puede abortar el bucle — a estas alturas Stripe pudo haber cobrado ya, y el
+        // error de onError induciría un SEGUNDO intento de compra. Cada intento captura
+        // su propio fallo y continúa; al agotarse, cae al aviso honesto de abajo.
         for (let attempt = 0; attempt < 8; attempt += 1) {
-          await queryClient.invalidateQueries({ queryKey: ['credit-balances'] })
-          const latest = await queryClient.fetchQuery({
-            queryKey: ['credit-balances', slug, product?.id, seats, consumer?.email, contactPhone],
-            queryFn: () =>
-              getCreditBalance(slug, {
-                email: consumer?.email ?? undefined,
-                phone: contactPhone || undefined,
-                seats,
-                productId: product?.id,
-              }),
-          })
-          const firstBalance = (latest.purchases ?? []).flatMap(p => p.itemBalances).find(balance => balance.remainingQuantity > 0 && balance.sufficient)
-          if (firstBalance) {
-            setSelectedCreditBalanceId(firstBalance.id)
-            setCreditModalVisible(false)
-            Alert.alert('Crédito listo', 'Ya seleccionamos un crédito disponible para tu clase.')
-            return
+          try {
+            await queryClient.invalidateQueries({ queryKey: ['credit-balances'] })
+            const latest = await queryClient.fetchQuery({
+              queryKey: ['credit-balances', slug, product?.id, seats, consumer?.email, contactPhone],
+              queryFn: () =>
+                getCreditBalance(slug, {
+                  email: consumer?.email ?? undefined,
+                  phone: contactPhone || undefined,
+                  seats,
+                  productId: product?.id,
+                }),
+            })
+            const firstBalance = (latest.purchases ?? []).flatMap(p => p.itemBalances).find(balance => balance.remainingQuantity > 0 && balance.sufficient)
+            if (firstBalance) {
+              setSelectedCreditBalanceId(firstBalance.id)
+              setCreditModalVisible(false)
+              Alert.alert('Crédito listo', 'Ya seleccionamos un crédito disponible para tu clase.')
+              return
+            }
+          } catch {
+            // Parpadeo de red durante la verificación: se reintenta en el siguiente ciclo.
           }
           await new Promise(resolve => setTimeout(resolve, 1500))
         }

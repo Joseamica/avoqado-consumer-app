@@ -42,3 +42,4 @@ yarn-error.*
 
 # graphify knowledge graph output
 graphify-out/
+.gbrain-source
